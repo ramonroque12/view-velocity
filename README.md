@@ -9,6 +9,8 @@ Find YouTube videos that are taking off. `view-velocity` searches YouTube with *
 
 ## Install
 
+You need [Node.js](https://nodejs.org/) 18.17 or newer and [Git](https://git-scm.com/downloads) (npm uses Git to install packages straight from GitHub).
+
 ```bash
 npm install -g github:ramonroque12/view-velocity
 ```
@@ -45,8 +47,10 @@ You can also pass `--key`, but then the key ends up in your shell history.
 ```bash
 view-velocity "lofi hip hop" --days 30
 view-velocity "ai music" --days 14 --max-subs 10000 --sort ratio
-view-velocity "minecraft" --region BR --lang pt --format csv > results.csv
+view-velocity "minecraft" --region BR --lang pt --format csv --output results.csv
 ```
+
+Use `--output` rather than `>` when saving to a file: it always writes UTF-8 (CSV with a BOM, so Excel shows accents correctly), while Windows PowerShell 5.1 re-encodes redirected output.
 
 Output looks like this:
 
@@ -74,6 +78,7 @@ Output looks like this:
 | `--max-subs <n>` | hide channels with more subscribers |
 | `-s, --sort <key>` | `velocity`, `ratio`, `views`, `engagement` or `date` (default `velocity`) |
 | `-f, --format <fmt>` | `table`, `json` or `csv` (default `table`) |
+| `-o, --output <file>` | write to a UTF-8 file instead of the screen |
 
 Exit codes: `0` success, `1` API or network error, `2` wrong usage.
 
@@ -130,14 +135,15 @@ console.log(`quota used: ${quota.units} units`);
 
 Returns `{ videos, quota }`. Each video has:
 
-`id`, `url`, `title`, `channelId`, `channelTitle`, `channelUrl`, `publishedAt`, `ageDays`, `durationSeconds`, `views`, `likes`, `comments`, `subscribers`, `viewsPerDay`, `viewsPerSubscriber`, `engagementRate`, `thumbnail`.
+`id`, `url`, `title`, `channelId`, `channelTitle`, `channelUrl`, `publishedAt`, `ageDays`, `durationSeconds`, `liveBroadcastContent`, `views`, `likes`, `comments`, `subscribers`, `viewsPerDay`, `viewsPerSubscriber`, `engagementRate`, `thumbnail`.
 
-Counts that YouTube hides come back as `null`. `quota` is `{ units, calls: { search, videos, channels } }`.
+Counts that YouTube hides come back as `null`, and so does `durationSeconds` for live and upcoming broadcasts (`liveBroadcastContent` is `'live'` or `'upcoming'`). `quota` is `{ units, calls: { search, videos, channels } }`.
 
 ### Other exports
 
 - `filterVideos(videos, { minViews, maxSubscribers, minViewsPerDay })`
 - `sortVideos(videos, key)` where `key` is `'viewsPerDay'`, `'viewsPerSubscriber'`, `'views'`, `'engagementRate'` or `'publishedAt'`
+- `toCsv(videos)` turns results into CSV text (titles that look like spreadsheet formulas are escaped)
 - `viewsPerDay`, `viewsPerSubscriber`, `engagementRate`, `ageInDays`, `parseIsoDuration`
 - `YouTubeApiError` with `reason`: `quotaExceeded`, `keyInvalid`, `accessNotConfigured`, `missingKey`, `network` or the raw API reason
 

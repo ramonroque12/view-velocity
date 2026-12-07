@@ -1,6 +1,7 @@
 const DAY_MS = 86_400_000;
 
 function toTime(value) {
+  if (value === null || value === undefined) return NaN;
   if (value instanceof Date) return value.getTime();
   if (typeof value === 'string') return Date.parse(value);
   return Number(value);

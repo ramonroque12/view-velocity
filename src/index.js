@@ -14,6 +14,7 @@ export {
   engagementRate,
   parseIsoDuration,
 } from './metrics.js';
+export { toCsv, CSV_COLUMNS } from './format.js';
 export {
   callApi,
   fetchVideoDetails,

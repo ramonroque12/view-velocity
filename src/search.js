@@ -33,6 +33,9 @@ export function toResult(video, channel, now = Date.now()) {
   const comments = toNumber(stats.commentCount);
   const subscribers = channelStats.hiddenSubscriberCount ? null : toNumber(channelStats.subscriberCount);
   const thumbs = snippet.thumbnails ?? {};
+  const liveBroadcastContent = snippet.liveBroadcastContent ?? 'none';
+  // Live and upcoming broadcasts report "P0D", which is not a real length.
+  const isLive = liveBroadcastContent === 'live' || liveBroadcastContent === 'upcoming';
 
   return {
     id: video.id,
@@ -43,7 +46,8 @@ export function toResult(video, channel, now = Date.now()) {
     channelUrl: snippet.channelId ? `https://www.youtube.com/channel/${snippet.channelId}` : null,
     publishedAt: snippet.publishedAt ?? null,
     ageDays: ageInDays(snippet.publishedAt, now),
-    durationSeconds: parseIsoDuration(video.contentDetails?.duration),
+    durationSeconds: isLive ? null : parseIsoDuration(video.contentDetails?.duration),
+    liveBroadcastContent,
     views,
     likes,
     comments,
@@ -106,7 +110,9 @@ export async function searchVideos(options = {}) {
   } else if (days !== undefined && days !== null) {
     const n = Number(days);
     if (!Number.isFinite(n) || n <= 0) throw new TypeError('days must be a positive number');
-    after = new Date(now - n * DAY_MS).toISOString();
+    const start = new Date(now - n * DAY_MS);
+    if (!Number.isFinite(start.getTime())) throw new TypeError('days is too large');
+    after = start.toISOString();
   }
 
   const apiOptions = { apiKey, fetch };

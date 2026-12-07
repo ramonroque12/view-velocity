@@ -62,10 +62,13 @@ export async function callApi(endpoint, params, { apiKey, fetch: fetchImpl = glo
   try {
     response = await fetchImpl(url);
   } catch (cause) {
+    // Some fetch implementations put the full request URL (key included) in their
+    // error message, so only a redacted copy of the cause is kept.
+    const detail = String(cause?.message ?? cause ?? '').replaceAll(apiKey, '***');
     const err = new YouTubeApiError(`Network error calling the YouTube API (${endpoint}).`, {
       reason: 'network',
     });
-    err.cause = cause;
+    err.cause = Object.assign(new Error(detail), { code: cause?.code });
     throw err;
   }
 
@@ -78,7 +81,11 @@ export async function callApi(endpoint, params, { apiKey, fetch: fetchImpl = glo
 
   if (!response.ok) {
     const reason = errorReason(body?.error);
-    const message = FRIENDLY[reason] ?? body?.error?.message ?? `HTTP ${response.status}`;
+    const apiMessage = body?.error?.message;
+    let message = FRIENDLY[reason] ?? apiMessage ?? `HTTP ${response.status}`;
+    // "forbidden" also covers referrer/IP restrictions; Google's own text says which one.
+    if (reason === 'forbidden' && apiMessage) message = `${message} Google says: ${apiMessage}`;
+    message = message.replaceAll(apiKey, '***');
     throw new YouTubeApiError(`YouTube API error (${endpoint}): ${message}`, {
       status: response.status,
       reason,

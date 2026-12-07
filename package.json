@@ -1,6 +1,6 @@
 {
   "name": "view-velocity",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Find YouTube videos that are growing fast: views per day, views per subscriber and engagement, using your own YouTube Data API key.",
   "type": "module",
   "main": "./src/index.js",

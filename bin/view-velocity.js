@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { DURATIONS, ORDERS, filterVideos, searchVideos, sortVideos } from '../src/search.js';
 import { YouTubeApiError } from '../src/youtube.js';
+import { toCsv } from '../src/format.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
@@ -36,13 +37,15 @@ Options
       --max-subs <n>     hide channels with more subscribers
   -s, --sort <key>       ${Object.keys(SORTS).join(' | ')} (default velocity)
   -f, --format <fmt>     ${FORMATS.join(' | ')} (default table)
+  -o, --output <file>    write to a UTF-8 file instead of the screen
+                         (CSV gets a BOM so Excel shows accents correctly)
   -h, --help             show this help
   -v, --version          show the version
 
 Examples
   view-velocity "lofi hip hop" --days 30
   view-velocity "ai music" --days 14 --max-subs 10000 --sort ratio
-  view-velocity "minecraft" --region BR --lang pt --format csv > results.csv
+  view-velocity "minecraft" --region BR --lang pt --format csv --output results.csv
 
 Quota: each search page costs about 102 units of the 10,000 free daily units.
 `;
@@ -92,6 +95,7 @@ function parseCli(argv) {
         'max-subs': { type: 'string' },
         sort: { type: 'string', short: 's' },
         format: { type: 'string', short: 'f' },
+        output: { type: 'string', short: 'o' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -113,7 +117,7 @@ function parseCli(argv) {
   return {
     query,
     apiKey,
-    days: readNumber('days', values.days, { positive: true }),
+    days: readNumber('days', values.days, { positive: true, max: 36_500 }),
     maxResults: readNumber('max', values.max, { min: 1, max: 50, integer: true }),
     pages: readNumber('pages', values.pages, { min: 1, max: 10, integer: true }),
     order: readChoice('order', values.order, ORDERS),
@@ -124,7 +128,14 @@ function parseCli(argv) {
     maxSubscribers: readNumber('max-subs', values['max-subs'], { min: 0 }),
     sort: SORTS[readChoice('sort', values.sort, Object.keys(SORTS)) ?? 'velocity'],
     format: readChoice('format', values.format, FORMATS) ?? 'table',
+    output: readOutput(values.output),
   };
+}
+
+function readOutput(raw) {
+  if (raw === undefined) return undefined;
+  if (raw.trim() === '') throw new UsageError('--output needs a file name.');
+  return raw;
 }
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
@@ -171,29 +182,6 @@ function renderTable(videos) {
   return out.join('\n');
 }
 
-const CSV_COLUMNS = [
-  'rank', 'id', 'url', 'title', 'channelTitle', 'channelUrl', 'publishedAt', 'ageDays',
-  'durationSeconds', 'views', 'likes', 'comments', 'subscribers', 'viewsPerDay',
-  'viewsPerSubscriber', 'engagementRate',
-];
-
-function csvCell(value) {
-  if (value === null || value === undefined) return '';
-  let s = String(value);
-  // Stop spreadsheet apps from running a title such as "=HYPERLINK(...)" as a formula.
-  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-}
-
-function renderCsv(videos) {
-  const lines = [CSV_COLUMNS.join(',')];
-  videos.forEach((v, i) => {
-    const row = { rank: i + 1, ...v };
-    lines.push(CSV_COLUMNS.map((c) => csvCell(row[c])).join(','));
-  });
-  return lines.join('\n');
-}
-
 async function main() {
   const opts = parseCli(process.argv.slice(2));
   if (opts.help) {
@@ -222,19 +210,28 @@ async function main() {
     opts.sort,
   );
 
+  let text;
   if (opts.format === 'json') {
     const payload = { query: opts.query, quota: result.quota, videos: videos.map((v, i) => ({ rank: i + 1, ...v })) };
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    text = `${JSON.stringify(payload, null, 2)}\n`;
   } else if (opts.format === 'csv') {
-    process.stdout.write(`${renderCsv(videos)}\n`);
+    text = `${toCsv(videos)}\n`;
   } else if (videos.length === 0) {
-    process.stdout.write('No videos found. Try more days, other terms or fewer filters.\n');
+    text = 'No videos found. Try more days, other terms or fewer filters.\n';
   } else {
-    process.stdout.write(`${renderTable(videos)}\n`);
+    text = `${renderTable(videos)}\n`;
   }
 
+  if (opts.output) {
+    // A BOM makes Excel read the CSV as UTF-8 instead of the local code page.
+    writeFileSync(opts.output, opts.format === 'csv' ? `﻿${text}` : text, 'utf8');
+  } else {
+    process.stdout.write(text);
+  }
+
+  const saved = opts.output ? ` Saved to ${opts.output}.` : '';
   process.stderr.write(
-    `\n${videos.length} of ${result.videos.length} videos shown. Quota used: ${result.quota.units} units.\n`,
+    `\n${videos.length} of ${result.videos.length} videos shown.${saved} Quota used: ${result.quota.units} units.\n`,
   );
 }
 
@@ -244,6 +241,9 @@ main().catch((err) => {
     process.exitCode = 2;
   } else if (err instanceof YouTubeApiError) {
     process.stderr.write(`view-velocity: ${err.message}\n`);
+    process.exitCode = 1;
+  } else if (err?.code === 'ENOENT' || err?.code === 'EACCES' || err?.code === 'EISDIR') {
+    process.stderr.write(`view-velocity: could not write the output file (${err.code}).\n`);
     process.exitCode = 1;
   } else {
     process.stderr.write(`view-velocity: ${err?.stack ?? err}\n`);
