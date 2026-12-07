@@ -1,0 +1,44 @@
+{
+  "name": "view-velocity",
+  "version": "0.1.0",
+  "description": "Find YouTube videos that are growing fast: views per day, views per subscriber and engagement, using your own YouTube Data API key.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "view-velocity": "bin/view-velocity.js"
+  },
+  "files": [
+    "src",
+    "bin"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "keywords": [
+    "youtube",
+    "youtube-data-api",
+    "youtube-api",
+    "analytics",
+    "trends",
+    "outliers",
+    "creators",
+    "cli"
+  ],
+  "author": "Ramon Roque",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ramonroque12/view-velocity.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ramonroque12/view-velocity/issues"
+  },
+  "homepage": "https://github.com/ramonroque12/view-velocity#readme"
+}
